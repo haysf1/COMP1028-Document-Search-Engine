@@ -9,6 +9,42 @@
 #include <dirent.h>
 #endif
 
+static int expand_document_list(DocumentList *list)
+{
+    if (list == NULL)
+        return 0;
+
+    int new_cap;
+    if (list->capacity == 0)
+    {
+        new_cap = 4;
+    }
+    else
+    {
+        new_cap = list->capacity * 2;
+    }
+
+    Document *new_docs = realloc(list->docs, sizeof(Document) * (size_t)new_cap);
+    if (new_docs == NULL)
+    {
+        return 0;
+    }
+    list->docs = new_docs;
+    list->capacity = new_cap;
+    return 1;
+}
+
+static DocumentList *create_empty_document_list(void)
+{
+    DocumentList *lst = malloc(sizeof(DocumentList));
+    if (!lst)
+        return NULL;
+    lst->docs = NULL;
+    lst->count = 0;
+    lst->capacity = 0;
+    return lst;
+}
+
 void free_document_list(DocumentList *list)
 {
     if (list == NULL)
@@ -30,4 +66,3 @@ DocumentList *load_documents(const char *dir_path)
     (void) dir_path;
     return NULL;
 }
-
