@@ -73,7 +73,7 @@ TokenList tokenize_text(const char* raw_text)
         {
             if (buf_pos > 0)
             {
-                /* TODO: hand buf to add_token, then reset buf_pos */
+                add_token(&result, &cap, buf);
                 buf_pos = 0;
             }
         }
@@ -85,4 +85,3 @@ TokenList tokenize_text(const char* raw_text)
 
     return result;
 }
-
