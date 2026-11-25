@@ -1,21 +1,33 @@
 #include "loader.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-DocumentList *load_documents(const char *dir_path)
-{
-    /* TODO: implement in feature‑loader branch */
-    (void) dir_path;
-    return NULL;
-}
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dirent.h>
+#endif
 
 void free_document_list(DocumentList *list)
 {
-    /* TODO: implement in feature‑loader branch
-     * free each filename, each text, inner docs array, then outer DocumentList struct
-     * safe for NULL input
-     */
     if (list == NULL)
     {
         return;
     }
-    (void) list;
+    for (int i = 0; i < list->count; i++)
+    {
+        Document *doc = &list->docs[i];
+        free(doc->filename);
+        free(doc->text);
+    }
+    free(list->docs);
+    free(list);
 }
+
+DocumentList *load_documents(const char *dir_path)
+{
+    (void) dir_path;
+    return NULL;
+}
+
