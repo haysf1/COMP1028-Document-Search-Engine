@@ -69,6 +69,34 @@ static char *read_entire_file(const char *filepath)
     return buf;
 }
 
+static int add_document(DocumentList *list, int doc_id, const char *base_filename, const char *full_filepath)
+{
+    if (list == NULL || base_filename == NULL || full_filepath == NULL)
+        return 0;
+
+    if (list->count >= list->capacity)
+    {
+        if (!expand_document_list(list))
+            return 0;
+    }
+
+    Document *new_doc = &list->docs[list->count];
+    new_doc->doc_id = doc_id;
+
+    new_doc->filename = strdup(base_filename);
+    if (new_doc->filename == NULL)
+        return 0;
+
+    new_doc->text = read_entire_file(full_filepath);
+    if (new_doc->text == NULL)
+    {
+        return 0;
+    }
+
+    list->count += 1;
+    return 1;
+}
+
 void free_document_list(DocumentList *list)
 {
     if (list == NULL)
@@ -146,3 +174,4 @@ DocumentList *load_documents(const char *dir_path)
 
     return doc_list;
 }
+
