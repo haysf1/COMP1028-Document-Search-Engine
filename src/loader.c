@@ -45,6 +45,30 @@ static DocumentList *create_empty_document_list(void)
     return lst;
 }
 
+static char *read_entire_file(const char *filepath)
+{
+    FILE *fp = fopen(filepath, "r");
+    if (fp == NULL)
+    {
+        return NULL;
+    }
+
+    fseek(fp, 0L, SEEK_END);
+    long fsize = ftell(fp);
+    rewind(fp);
+
+    char *buf = malloc((size_t)fsize + 1);
+    if (buf == NULL)
+    {
+        fclose(fp);
+        return NULL;
+    }
+
+    size_t read_bytes = fread(buf, sizeof(char), (size_t)fsize, fp);
+    fclose(fp);
+    return buf;
+}
+
 void free_document_list(DocumentList *list)
 {
     if (list == NULL)
