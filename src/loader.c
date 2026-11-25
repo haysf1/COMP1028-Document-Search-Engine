@@ -87,6 +87,62 @@ void free_document_list(DocumentList *list)
 
 DocumentList *load_documents(const char *dir_path)
 {
-    (void) dir_path;
-    return NULL;
+    if (dir_path == NULL)
+        return NULL;
+
+    DocumentList *doc_list = create_empty_document_list();
+    if (doc_list == NULL)
+    {
+        return NULL;
+    }
+
+#ifdef _WIN32
+    char search_path[1024];
+    _snprintf(search_path, sizeof(search_path), "%s\\*.*", dir_path);
+
+    HANDLE hFind;
+    WIN32_FIND_DATAA findData;
+    hFind = FindFirstFileA(search_path, &findData);
+    if (hFind == INVALID_HANDLE_VALUE)
+    {
+        return NULL;
+    }
+
+    do
+    {
+        if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        {
+            const char *fname = findData.cFileName;
+            size_t name_len = strlen(fname);
+            if (name_len > 4 && strcmp(fname + name_len - 4, ".txt") == 0)
+            {
+                /* TODO: process this txt file */
+            }
+        }
+    } while (FindNextFileA(hFind, &findData) != 0);
+
+    FindClose(hFind);
+
+#else
+    DIR *dir = opendir(dir_path);
+    if (dir == NULL)
+    {
+        return NULL;
+    }
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL)
+    {
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
+            continue;
+
+        size_t name_len = strlen(entry->d_name);
+        if (name_len > 4 && strcmp(entry->d_name + name_len - 4, ".txt") == 0)
+        {
+            /* TODO: process this txt file */
+        }
+    }
+    closedir(dir);
+#endif
+
+    return doc_list;
 }
