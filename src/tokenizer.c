@@ -59,7 +59,30 @@ void free_token_list(TokenList tl)
 TokenList tokenize_text(const char* raw_text)
 {
     TokenList result = {NULL, 0};
-    (void) raw_text;
+    int cap = 0;
+    char buf[256];
+    int buf_pos = 0;
+
+    size_t len = strlen(raw_text);
+
+    for (size_t i = 0; i < len; i++)
+    {
+        char ch = to_lower_char(raw_text[i]);
+
+        if (is_separator(ch))
+        {
+            if (buf_pos > 0)
+            {
+                /* TODO: hand buf to add_token, then reset buf_pos */
+                buf_pos = 0;
+            }
+        }
+        else
+        {
+            buf[buf_pos++] = ch;
+        }
+    }
+
     return result;
 }
 
