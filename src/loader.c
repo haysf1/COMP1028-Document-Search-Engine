@@ -144,7 +144,11 @@ DocumentList *load_documents(const char *dir_path)
             size_t name_len = strlen(fname);
             if (name_len > 4 && strcmp(fname + name_len - 4, ".txt") == 0)
             {
-                /* TODO: process this txt file */
+                char full_path[1024];
+                _snprintf(full_path, sizeof(full_path), "%s\\%s", dir_path, findData.cFileName);
+                int new_id = doc_list->count + 1;
+                int ok = add_document(doc_list, new_id, findData.cFileName, full_path);
+                (void)ok;
             }
         }
     } while (FindNextFileA(hFind, &findData) != 0);
@@ -166,7 +170,11 @@ DocumentList *load_documents(const char *dir_path)
         size_t name_len = strlen(entry->d_name);
         if (name_len > 4 && strcmp(entry->d_name + name_len - 4, ".txt") == 0)
         {
-            /* TODO: process this txt file */
+            char full_path[1024];
+            snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, entry->d_name);
+            int new_id = doc_list->count + 1;
+            int ok = add_document(doc_list, new_id, entry->d_name, full_path);
+            (void)ok;
         }
     }
     closedir(dir);
@@ -174,4 +182,3 @@ DocumentList *load_documents(const char *dir_path)
 
     return doc_list;
 }
-
