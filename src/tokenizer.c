@@ -2,86 +2,170 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <limits.h>
 
-static char to_lower_char(char c)
+static int add_token(TokenList *tl, int *capacity,
+                     const char *buffer, size_t length)
 {
-    return (char)tolower((unsigned char)c);
-}
+    char *new_token;
+    char **new_tokens;
+    int new_capacity;
 
-static int is_separator(char c)
-{
-    if (c == ' ' || c == '\n' || c == '\r' || c == '\t')
+    if (tl == NULL || capacity == NULL ||
+        buffer == NULL || length == 0)
+    {
         return 1;
-    if (c == '.' || c == ',' || c == '!' || c == '?' || c == ';' || c == ':')
-        return 1;
-    if (c == '(' || c == ')' || c == '"' || c == '\'' || c == '-' || c == '/' || c == '\\')
-        return 1;
-    return 0;
-}
+    }
 
-static int ensure_capacity(TokenList *tl, int *cap)
-{
-    if (tl->count < *cap)
-        return 1;
-
-    int new_cap = (*cap == 0) ? 4 : *cap * 2;
-    char **new_tokens = realloc(tl->tokens, sizeof(char*) * (size_t)new_cap);
-    tl->tokens = new_tokens;
-    *cap = new_cap;
-    return 1;
-}
-
-static int add_token(TokenList *tl, int *cap, const char *tok)
-{
-    if (tl == NULL || tok == NULL || tok[0] == '\0')
+    if (tl->count == INT_MAX)
+    {
         return 0;
+    }
 
-    if (!ensure_capacity(tl, cap))
+    if (tl->count >= *capacity)
+    {
+        if (*capacity == 0)
+        {
+            new_capacity = 4;
+        }
+        else
+        {
+            if (*capacity > INT_MAX / 2)
+            {
+                return 0;
+            }
+
+            new_capacity = *capacity * 2;
+        }
+
+        new_tokens = realloc(
+            tl->tokens,
+            sizeof(char *) * (size_t)new_capacity
+        );
+
+        if (new_tokens == NULL)
+        {
+            return 0;
+        }
+
+        tl->tokens = new_tokens;
+        *capacity = new_capacity;
+    }
+
+    new_token = malloc(length + 1);
+
+    if (new_token == NULL)
+    {
         return 0;
+    }
 
-    tl->tokens[tl->count] = strdup(tok);
-    if (tl->tokens[tl->count] == NULL)
-        return 0;
+    memcpy(new_token, buffer, length);
+    new_token[length] = '\0';
 
-    tl->count += 1;
+    tl->tokens[tl->count] = new_token;
+    tl->count++;
+
     return 1;
 }
 
 void free_token_list(TokenList tl)
 {
-    for (int i = 0; i < tl.count; i++)
+    int i;
+
+    if (tl.tokens == NULL)
+    {
+        return;
+    }
+
+    for (i = 0; i < tl.count; i++)
     {
         free(tl.tokens[i]);
     }
+
     free(tl.tokens);
 }
 
-TokenList tokenize_text(const char* raw_text)
+TokenList tokenize_text(const char *raw_text)
 {
     TokenList result = {NULL, 0};
-    int cap = 0;
-    char buf[256];
-    int buf_pos = 0;
 
-    size_t len = strlen(raw_text);
+    size_t input_length;
+    size_t buffer_position = 0;
+    size_t i;
 
-    for (size_t i = 0; i < len; i++)
+    int capacity = 0;
+
+    char *buffer;
+
+    if (raw_text == NULL)
     {
-        char ch = to_lower_char(raw_text[i]);
+        return result;
+    }
 
-        if (is_separator(ch))
+    input_length = strlen(raw_text);
+
+    buffer = malloc(input_length + 1);
+
+    if (buffer == NULL)
+    {
+        return result;
+    }
+
+    for (i = 0; i < input_length; i++)
+    {
+        unsigned char ch = (unsigned char)raw_text[i];
+
+        if (isspace(ch) || ispunct(ch))
         {
-            if (buf_pos > 0)
+            if (buffer_position > 0)
             {
-                add_token(&result, &cap, buf);
-                buf_pos = 0;
+                if (!add_token(
+                        &result,
+                        &capacity,
+                        buffer,
+                        buffer_position))
+                {
+                    free(buffer);
+                    free_token_list(result);
+
+                    result.tokens = NULL;
+                    result.count = 0;
+
+                    return result;
+                }
+
+                buffer_position = 0;
             }
         }
         else
         {
-            buf[buf_pos++] = ch;
+            buffer[buffer_position] =
+                (char)tolower(ch);
+
+            buffer_position++;
         }
     }
 
+    if (buffer_position > 0)
+    {
+        if (!add_token(
+                &result,
+                &capacity,
+                buffer,
+                buffer_position))
+        {
+            free(buffer);
+            free_token_list(result);
+
+            result.tokens = NULL;
+            result.count = 0;
+
+            return result;
+        }
+    }
+
+    free(buffer);
+
     return result;
 }
+
