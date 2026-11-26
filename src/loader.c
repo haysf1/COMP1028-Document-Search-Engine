@@ -1,183 +1,434 @@
 #include "loader.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
+#include <limits.h>
 
 #ifdef _WIN32
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <sys/stat.h>
 #endif
+
+static char *duplicate_string(const char *source)
+{
+    size_t length;
+    char *copy;
+
+    if (source == NULL)
+    {
+        return NULL;
+    }
+
+    length = strlen(source);
+
+    if (length == SIZE_MAX)
+    {
+        return NULL;
+    }
+
+    copy = malloc(length + 1);
+
+    if (copy == NULL)
+    {
+        return NULL;
+    }
+
+    memcpy(copy, source, length + 1);
+
+    return copy;
+}
 
 static int expand_document_list(DocumentList *list)
 {
-    if (list == NULL)
-        return 0;
-
     int new_cap;
+    Document *new_docs;
+
+    if (list == NULL)
+    {
+        return 0;
+    }
+
     if (list->capacity == 0)
     {
         new_cap = 4;
     }
     else
     {
+        if (list->capacity > INT_MAX / 2)
+        {
+            return 0;
+        }
+
         new_cap = list->capacity * 2;
     }
 
-    Document *new_docs = realloc(list->docs, sizeof(Document) * (size_t)new_cap);
+    if ((size_t)new_cap > SIZE_MAX / sizeof(Document))
+    {
+        return 0;
+    }
+
+    new_docs = realloc(
+        list->docs,
+        sizeof(Document) * (size_t)new_cap
+    );
+
     if (new_docs == NULL)
     {
         return 0;
     }
+
     list->docs = new_docs;
     list->capacity = new_cap;
+
     return 1;
 }
 
 static DocumentList *create_empty_document_list(void)
 {
-    DocumentList *lst = malloc(sizeof(DocumentList));
-    if (!lst)
+    DocumentList *list;
+
+    list = malloc(sizeof(DocumentList));
+
+    if (list == NULL)
+    {
         return NULL;
-    lst->docs = NULL;
-    lst->count = 0;
-    lst->capacity = 0;
-    return lst;
+    }
+
+    list->docs = NULL;
+    list->count = 0;
+    list->capacity = 0;
+
+    return list;
 }
 
 static char *read_entire_file(const char *filepath)
 {
-    FILE *fp = fopen(filepath, "r");
+    FILE *fp;
+    long file_size;
+    size_t read_bytes;
+    char *buffer;
+    int close_result;
+
+    if (filepath == NULL)
+    {
+        return NULL;
+    }
+
+    fp = fopen(filepath, "rb");
+
     if (fp == NULL)
     {
         return NULL;
     }
 
-    fseek(fp, 0L, SEEK_END);
-    long fsize = ftell(fp);
-    rewind(fp);
-
-    char *buf = malloc((size_t)fsize + 1);
-    if (buf == NULL)
+    if (fseek(fp, 0L, SEEK_END) != 0)
     {
         fclose(fp);
         return NULL;
     }
 
-    size_t read_bytes = fread(buf, sizeof(char), (size_t)fsize, fp);
-    fclose(fp);
-    return buf;
+    file_size = ftell(fp);
+
+    if (file_size < 0)
+    {
+        fclose(fp);
+        return NULL;
+    }
+
+    if ((uintmax_t)file_size > (uintmax_t)(SIZE_MAX - 1))
+    {
+        fclose(fp);
+        return NULL;
+    }
+
+    if (fseek(fp, 0L, SEEK_SET) != 0)
+    {
+        fclose(fp);
+        return NULL;
+    }
+
+    buffer = malloc((size_t)file_size + 1);
+
+    if (buffer == NULL)
+    {
+        fclose(fp);
+        return NULL;
+    }
+
+    read_bytes = fread(
+        buffer,
+        sizeof(char),
+        (size_t)file_size,
+        fp
+    );
+
+    if (read_bytes != (size_t)file_size || ferror(fp))
+    {
+        free(buffer);
+        fclose(fp);
+        return NULL;
+    }
+
+    buffer[read_bytes] = '\0';
+
+    close_result = fclose(fp);
+
+    if (close_result != 0)
+    {
+        free(buffer);
+        return NULL;
+    }
+
+    return buffer;
 }
 
-static int add_document(DocumentList *list, int doc_id, const char *base_filename, const char *full_filepath)
+static int add_document(
+    DocumentList *list,
+    int doc_id,
+    const char *base_filename,
+    const char *full_filepath
+)
 {
-    if (list == NULL || base_filename == NULL || full_filepath == NULL)
+    Document *new_doc;
+
+    if (list == NULL ||
+        base_filename == NULL ||
+        full_filepath == NULL)
+    {
         return 0;
+    }
 
     if (list->count >= list->capacity)
     {
         if (!expand_document_list(list))
+        {
             return 0;
+        }
     }
 
-    Document *new_doc = &list->docs[list->count];
+    new_doc = &list->docs[list->count];
+
     new_doc->doc_id = doc_id;
+    new_doc->filename = NULL;
+    new_doc->text = NULL;
 
-    new_doc->filename = strdup(base_filename);
+    new_doc->filename = duplicate_string(base_filename);
+
     if (new_doc->filename == NULL)
-        return 0;
-
-    new_doc->text = read_entire_file(full_filepath);
-    if (new_doc->text == NULL)
     {
         return 0;
     }
 
-    list->count += 1;
+    new_doc->text = read_entire_file(full_filepath);
+
+    if (new_doc->text == NULL)
+    {
+        free(new_doc->filename);
+        new_doc->filename = NULL;
+
+        return 0;
+    }
+
+    list->count++;
+
     return 1;
 }
 
 void free_document_list(DocumentList *list)
 {
+    int i;
+
     if (list == NULL)
     {
         return;
     }
-    for (int i = 0; i < list->count; i++)
+
+    for (i = 0; i < list->count; i++)
     {
-        Document *doc = &list->docs[i];
-        free(doc->filename);
-        free(doc->text);
+        free(list->docs[i].filename);
+        free(list->docs[i].text);
     }
+
     free(list->docs);
     free(list);
 }
 
 DocumentList *load_documents(const char *dir_path)
 {
-    if (dir_path == NULL)
-        return NULL;
+    DocumentList *doc_list;
 
-    DocumentList *doc_list = create_empty_document_list();
+    if (dir_path == NULL)
+    {
+        return NULL;
+    }
+
+    doc_list = create_empty_document_list();
+
     if (doc_list == NULL)
     {
         return NULL;
     }
 
 #ifdef _WIN32
-    char search_path[1024];
-    _snprintf(search_path, sizeof(search_path), "%s\\*.*", dir_path);
 
-    HANDLE hFind;
-    WIN32_FIND_DATAA findData;
-    hFind = FindFirstFileA(search_path, &findData);
-    if (hFind == INVALID_HANDLE_VALUE)
     {
-        return NULL;
-    }
+        char search_path[1024];
+        int path_length;
 
-    do
-    {
-        if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        HANDLE hFind;
+        WIN32_FIND_DATAA findData;
+
+        path_length = snprintf(
+            search_path,
+            sizeof(search_path),
+            "%s\\*",
+            dir_path
+        );
+
+        if (path_length < 0 ||
+            (size_t)path_length >= sizeof(search_path))
+        {
+            free_document_list(doc_list);
+            return NULL;
+        }
+
+        hFind = FindFirstFileA(search_path, &findData);
+
+        if (hFind == INVALID_HANDLE_VALUE)
+        {
+            free_document_list(doc_list);
+            return NULL;
+        }
+
+        do
         {
             const char *fname = findData.cFileName;
-            size_t name_len = strlen(fname);
-            if (name_len > 4 && strcmp(fname + name_len - 4, ".txt") == 0)
-            {
-                char full_path[1024];
-                _snprintf(full_path, sizeof(full_path), "%s\\%s", dir_path, findData.cFileName);
-                int new_id = doc_list->count + 1;
-                int ok = add_document(doc_list, new_id, findData.cFileName, full_path);
-                (void)ok;
-            }
-        }
-    } while (FindNextFileA(hFind, &findData) != 0);
+            size_t name_len;
+            char full_path[1024];
+            int full_path_length;
 
-    FindClose(hFind);
+            if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            {
+                continue;
+            }
+
+            name_len = strlen(fname);
+
+            if (name_len <= 4 ||
+                strcmp(fname + name_len - 4, ".txt") != 0)
+            {
+                continue;
+            }
+
+            full_path_length = snprintf(
+                full_path,
+                sizeof(full_path),
+                "%s\\%s",
+                dir_path,
+                fname
+            );
+
+            if (full_path_length < 0 ||
+                (size_t)full_path_length >= sizeof(full_path))
+            {
+                FindClose(hFind);
+                free_document_list(doc_list);
+                return NULL;
+            }
+
+            if (!add_document(
+                    doc_list,
+                    doc_list->count + 1,
+                    fname,
+                    full_path))
+            {
+                FindClose(hFind);
+                free_document_list(doc_list);
+                return NULL;
+            }
+
+        } while (FindNextFileA(hFind, &findData) != 0);
+
+        FindClose(hFind);
+    }
 
 #else
-    DIR *dir = opendir(dir_path);
-    if (dir == NULL)
-    {
-        return NULL;
-    }
-    struct dirent *entry;
-    while ((entry = readdir(dir)) != NULL)
-    {
-        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
-            continue;
 
-        size_t name_len = strlen(entry->d_name);
-        if (name_len > 4 && strcmp(entry->d_name + name_len - 4, ".txt") == 0)
+    {
+        DIR *dir;
+        struct dirent *entry;
+
+        dir = opendir(dir_path);
+
+        if (dir == NULL)
         {
-            char full_path[1024];
-            snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, entry->d_name);
-            int new_id = doc_list->count + 1;
-            int ok = add_document(doc_list, new_id, entry->d_name, full_path);
-            (void)ok;
+            free_document_list(doc_list);
+            return NULL;
         }
+
+        while ((entry = readdir(dir)) != NULL)
+        {
+            const char *fname = entry->d_name;
+            size_t name_len;
+            char full_path[1024];
+            int full_path_length;
+            struct stat file_info;
+
+            if (strcmp(fname, ".") == 0 ||
+                strcmp(fname, "..") == 0)
+            {
+                continue;
+            }
+
+            name_len = strlen(fname);
+
+            if (name_len <= 4 ||
+                strcmp(fname + name_len - 4, ".txt") != 0)
+            {
+                continue;
+            }
+
+            full_path_length = snprintf(
+                full_path,
+                sizeof(full_path),
+                "%s/%s",
+                dir_path,
+                fname
+            );
+
+            if (full_path_length < 0 ||
+                (size_t)full_path_length >= sizeof(full_path))
+            {
+                closedir(dir);
+                free_document_list(doc_list);
+                return NULL;
+            }
+
+            if (stat(full_path, &file_info) != 0 ||
+                !S_ISREG(file_info.st_mode))
+            {
+                continue;
+            }
+
+            if (!add_document(
+                    doc_list,
+                    doc_list->count + 1,
+                    fname,
+                    full_path))
+            {
+                closedir(dir);
+                free_document_list(doc_list);
+                return NULL;
+            }
+        }
+
+        closedir(dir);
     }
-    closedir(dir);
+
 #endif
 
     return doc_list;
