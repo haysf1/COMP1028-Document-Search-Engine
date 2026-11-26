@@ -381,49 +381,62 @@ DocumentList *load_documents(const char *dir_path)
             return NULL;
         }
 
-        do
+        for (;;)
         {
-            const char *fname = findData.cFileName;
+            const char *fname;
             size_t name_len;
             char *full_path;
 
-            if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            fname = findData.cFileName;
+
+            if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
             {
-                continue;
+                name_len = strlen(fname);
+
+                if (name_len > 4 &&
+                    strcmp(fname + name_len - 4, ".txt") == 0)
+                {
+                    full_path = build_path(dir_path, fname);
+
+                    if (full_path == NULL)
+                    {
+                        FindClose(hFind);
+                        free_document_list(doc_list);
+                        return NULL;
+                    }
+
+                    if (!add_document(
+                            doc_list,
+                            doc_list->count + 1,
+                            fname,
+                            full_path))
+                    {
+                        free(full_path);
+                        FindClose(hFind);
+                        free_document_list(doc_list);
+                        return NULL;
+                    }
+
+                    free(full_path);
+                }
             }
 
-            name_len = strlen(fname);
-
-            if (name_len <= 4 ||
-                strcmp(fname + name_len - 4, ".txt") != 0)
+            if (FindNextFileA(hFind, &findData) == 0)
             {
-                continue;
+                DWORD error_code;
+
+                error_code = GetLastError();
+
+                if (error_code != ERROR_NO_MORE_FILES)
+                {
+                    FindClose(hFind);
+                    free_document_list(doc_list);
+                    return NULL;
+                }
+
+                break;
             }
-
-            full_path = build_path(dir_path, fname);
-
-            if (full_path == NULL)
-            {
-                FindClose(hFind);
-                free_document_list(doc_list);
-                return NULL;
-            }
-
-            if (!add_document(
-                    doc_list,
-                    doc_list->count + 1,
-                    fname,
-                    full_path))
-            {
-                free(full_path);
-                FindClose(hFind);
-                free_document_list(doc_list);
-                return NULL;
-            }
-
-            free(full_path);
-
-        } while (FindNextFileA(hFind, &findData) != 0);
+        }
 
         FindClose(hFind);
     }
