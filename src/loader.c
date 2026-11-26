@@ -1,3 +1,4 @@
+
 #include "loader.h"
 
 #include <stdio.h>
@@ -11,6 +12,7 @@
 #else
 #include <dirent.h>
 #include <sys/stat.h>
+#include <errno.h>
 #endif
 
 static char *duplicate_string(const char *source)
@@ -370,13 +372,30 @@ DocumentList *load_documents(const char *dir_path)
             return NULL;
         }
 
-        while ((entry = readdir(dir)) != NULL)
+        for (;;)
         {
-            const char *fname = entry->d_name;
+            const char *fname;
             size_t name_len;
             char full_path[1024];
             int full_path_length;
             struct stat file_info;
+
+            errno = 0;
+            entry = readdir(dir);
+
+            if (entry == NULL)
+            {
+                if (errno != 0)
+                {
+                    closedir(dir);
+                    free_document_list(doc_list);
+                    return NULL;
+                }
+
+                break;
+            }
+
+            fname = entry->d_name;
 
             if (strcmp(fname, ".") == 0 ||
                 strcmp(fname, "..") == 0)
