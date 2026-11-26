@@ -1,4 +1,3 @@
-
 #include "loader.h"
 
 #include <stdio.h>
@@ -42,6 +41,88 @@ static char *duplicate_string(const char *source)
     memcpy(copy, source, length + 1);
 
     return copy;
+}
+
+static char *build_path(const char *dir_path, const char *filename)
+{
+    size_t dir_length;
+    size_t filename_length;
+    size_t separator_length;
+    size_t total_length;
+    char separator;
+    char *full_path;
+
+    if (dir_path == NULL || filename == NULL)
+    {
+        return NULL;
+    }
+
+    dir_length = strlen(dir_path);
+    filename_length = strlen(filename);
+
+#ifdef _WIN32
+    separator = '\\';
+
+    if (dir_length > 0 &&
+        (dir_path[dir_length - 1] == '\\' ||
+         dir_path[dir_length - 1] == '/'))
+    {
+        separator_length = 0;
+    }
+    else
+    {
+        separator_length = 1;
+    }
+#else
+    separator = '/';
+
+    if (dir_length > 0 && dir_path[dir_length - 1] == '/')
+    {
+        separator_length = 0;
+    }
+    else
+    {
+        separator_length = 1;
+    }
+#endif
+
+    if (dir_length > SIZE_MAX - separator_length)
+    {
+        return NULL;
+    }
+
+    total_length = dir_length + separator_length;
+
+    if (filename_length > SIZE_MAX - total_length - 1)
+    {
+        return NULL;
+    }
+
+    total_length += filename_length;
+
+    full_path = malloc(total_length + 1);
+
+    if (full_path == NULL)
+    {
+        return NULL;
+    }
+
+    memcpy(full_path, dir_path, dir_length);
+
+    if (separator_length == 1)
+    {
+        full_path[dir_length] = separator;
+    }
+
+    memcpy(
+        full_path + dir_length + separator_length,
+        filename,
+        filename_length
+    );
+
+    full_path[total_length] = '\0';
+
+    return full_path;
 }
 
 static int expand_document_list(DocumentList *list)
@@ -278,27 +359,21 @@ DocumentList *load_documents(const char *dir_path)
 #ifdef _WIN32
 
     {
-        char search_path[1024];
-        int path_length;
-
+        char *search_path;
         HANDLE hFind;
         WIN32_FIND_DATAA findData;
 
-        path_length = snprintf(
-            search_path,
-            sizeof(search_path),
-            "%s\\*",
-            dir_path
-        );
+        search_path = build_path(dir_path, "*");
 
-        if (path_length < 0 ||
-            (size_t)path_length >= sizeof(search_path))
+        if (search_path == NULL)
         {
             free_document_list(doc_list);
             return NULL;
         }
 
         hFind = FindFirstFileA(search_path, &findData);
+
+        free(search_path);
 
         if (hFind == INVALID_HANDLE_VALUE)
         {
@@ -310,8 +385,7 @@ DocumentList *load_documents(const char *dir_path)
         {
             const char *fname = findData.cFileName;
             size_t name_len;
-            char full_path[1024];
-            int full_path_length;
+            char *full_path;
 
             if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
             {
@@ -326,16 +400,9 @@ DocumentList *load_documents(const char *dir_path)
                 continue;
             }
 
-            full_path_length = snprintf(
-                full_path,
-                sizeof(full_path),
-                "%s\\%s",
-                dir_path,
-                fname
-            );
+            full_path = build_path(dir_path, fname);
 
-            if (full_path_length < 0 ||
-                (size_t)full_path_length >= sizeof(full_path))
+            if (full_path == NULL)
             {
                 FindClose(hFind);
                 free_document_list(doc_list);
@@ -348,10 +415,13 @@ DocumentList *load_documents(const char *dir_path)
                     fname,
                     full_path))
             {
+                free(full_path);
                 FindClose(hFind);
                 free_document_list(doc_list);
                 return NULL;
             }
+
+            free(full_path);
 
         } while (FindNextFileA(hFind, &findData) != 0);
 
@@ -376,8 +446,7 @@ DocumentList *load_documents(const char *dir_path)
         {
             const char *fname;
             size_t name_len;
-            char full_path[1024];
-            int full_path_length;
+            char *full_path;
             struct stat file_info;
 
             errno = 0;
@@ -411,16 +480,9 @@ DocumentList *load_documents(const char *dir_path)
                 continue;
             }
 
-            full_path_length = snprintf(
-                full_path,
-                sizeof(full_path),
-                "%s/%s",
-                dir_path,
-                fname
-            );
+            full_path = build_path(dir_path, fname);
 
-            if (full_path_length < 0 ||
-                (size_t)full_path_length >= sizeof(full_path))
+            if (full_path == NULL)
             {
                 closedir(dir);
                 free_document_list(doc_list);
@@ -430,6 +492,7 @@ DocumentList *load_documents(const char *dir_path)
             if (stat(full_path, &file_info) != 0 ||
                 !S_ISREG(file_info.st_mode))
             {
+                free(full_path);
                 continue;
             }
 
@@ -439,10 +502,13 @@ DocumentList *load_documents(const char *dir_path)
                     fname,
                     full_path))
             {
+                free(full_path);
                 closedir(dir);
                 free_document_list(doc_list);
                 return NULL;
             }
+
+            free(full_path);
         }
 
         closedir(dir);
