@@ -1,4 +1,3 @@
-
 #include "tokenizer.h"
 #include <stdlib.h>
 #include <string.h>
