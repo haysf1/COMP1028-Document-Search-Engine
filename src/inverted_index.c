@@ -17,7 +17,7 @@ static TermNode *find_term_node(
     }
 
     TermNode *current = index->head;
-
+/* Check each term node */
     while (current != NULL)
     {
         if (strcmp(current->term, term) == 0)
@@ -102,12 +102,13 @@ void insert_document(
     const TokenList *tokens
 )
 {
+    /* Check that all inputs are valid */
     if (index == NULL || tokens == NULL ||
         tokens->tokens == NULL || doc_id <= 0)
     {
         return;
     }
-
+/* Process each token in the document */
     for (int i = 0; i < tokens->count; i++)
     {
         const char *term = tokens->tokens[i];
@@ -301,7 +302,7 @@ void print_index(const InvertedIndex *index)
     TermNode *current_term = index->head;
 
     printf("========== Inverted Index ==========\n");
-
+ /* Print each term and its posting list */
     while (current_term != NULL)
     {
         printf("%s: ", current_term->term);
