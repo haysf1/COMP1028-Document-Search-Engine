@@ -51,16 +51,39 @@ Module.symvers
 Mkfile.old
 dkms.conf
 
-# debug information files
+# Debug information files
 *.dwo
 
 # ===== Project custom rules for our search engine =====
-# Our compiled binary
+
+# Main program
 search_engine
+
+# Benchmark executable
+benchmark
+
+# Unit test executables
+test_loader
+test_tokenizer
+test_inverted
+test_query1
+test_query2
+test_ui
+test_persistent
+test_linear
+
+# AddressSanitizer executables
+*_asan
 
 # Auto-generated report output files
 report.txt
 reports/*.txt
+
+# Temporary files
+*.tmp
+
+# Exported persistent index files
+*_index.txt
 
 # Mac junk files
 .DS_Store

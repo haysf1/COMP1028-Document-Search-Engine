@@ -9,7 +9,9 @@
 #include <time.h>
 #include <errno.h>
 #include <limits.h>
+#include <ctype.h>
 
+/* Check whether two search result sets are identical. */
 static int results_equal(const ResultSet *a, const ResultSet *b)
 {
     int i;
@@ -36,6 +38,7 @@ static int results_equal(const ResultSet *a, const ResultSet *b)
     return 1;
 }
 
+/* Validate and parse the number of benchmark repetitions. */
 static int parse_repetitions(const char *text, int *repetitions)
 {
     char *end;
@@ -55,9 +58,43 @@ static int parse_repetitions(const char *text, int *repetitions)
     return 1;
 }
 
+/* Calculate elapsed CPU time in seconds. */
 static double elapsed_seconds(clock_t start, clock_t end)
 {
     return (double)(end - start) / CLOCKS_PER_SEC;
+}
+
+/*
+ * Count raw words using the same whitespace and punctuation
+ * delimiters as the tokenizer, without removing stop words.
+ */
+static unsigned long long count_raw_words(const char *text)
+{
+    size_t i;
+    unsigned long long count = 0;
+    int in_word = 0;
+
+    if (text == NULL)
+    {
+        return 0;
+    }
+
+    for (i = 0; text[i] != '\0'; i++)
+    {
+        unsigned char ch = (unsigned char)text[i];
+
+        if (isspace(ch) || ispunct(ch))
+        {
+            in_word = 0;
+        }
+        else if (!in_word)
+        {
+            count++;
+            in_word = 1;
+        }
+    }
+
+    return count;
 }
 
 int main(int argc, char *argv[])
@@ -81,11 +118,15 @@ int main(int argc, char *argv[])
     clock_t start;
     clock_t end;
 
+    double construction_time;
     double linear_total;
     double index_total;
     double linear_average;
     double index_average;
 
+    unsigned long long total_raw_words = 0;
+
+    /* Validate command-line arguments. */
     if (argc < 3 || argc > 4)
     {
         printf("Usage: %s <collection_path> \"<query>\" [repetitions]\n",
@@ -103,7 +144,13 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    /* Load the document collection before benchmarking. */
+    /*
+     * Measure the complete index construction process:
+     * loading documents, tokenizing documents and building the index.
+     */
+    start = clock();
+
+    /* Load the document collection. */
     docs = load_documents(collection_path);
 
     if (docs == NULL)
@@ -112,7 +159,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    /* Create and build the inverted index outside the timed sections. */
+    /* Create an empty inverted index. */
     index = create_empty_index();
 
     if (index == NULL)
@@ -122,6 +169,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    /* Tokenize each document and insert its tokens into the index. */
     for (i = 0; i < docs->count; i++)
     {
         document_tokens = tokenize_text(docs->docs[i].text);
@@ -131,6 +179,19 @@ int main(int argc, char *argv[])
                         &document_tokens);
 
         free_token_list(document_tokens);
+    }
+
+    /* Finish measuring index construction time. */
+    end = clock();
+    construction_time = elapsed_seconds(start, end);
+
+    /*
+     * Count raw words separately.
+     * This is excluded from the index construction timing.
+     */
+    for (i = 0; i < docs->count; i++)
+    {
+        total_raw_words += count_raw_words(docs->docs[i].text);
     }
 
     /* Tokenize the query once for both search methods. */
@@ -143,11 +204,13 @@ int main(int argc, char *argv[])
     if (linear_results == NULL || index_results == NULL)
     {
         printf("Error: search failed due to memory allocation.\n");
+
         free_result_set(linear_results);
         free_result_set(index_results);
         free_token_list(query_tokens);
         free_entire_index(index);
         free_document_list(docs);
+
         return 1;
     }
 
@@ -167,7 +230,7 @@ int main(int argc, char *argv[])
     free_result_set(linear_results);
     free_result_set(index_results);
 
-    /* Benchmark A: linear scan. */
+    /* Benchmark A: linear scan search. */
     start = clock();
 
     for (i = 0; i < repetitions; i++)
@@ -177,9 +240,11 @@ int main(int argc, char *argv[])
         if (current_results == NULL)
         {
             printf("Error: linear scan failed.\n");
+
             free_token_list(query_tokens);
             free_entire_index(index);
             free_document_list(docs);
+
             return 1;
         }
 
@@ -199,9 +264,11 @@ int main(int argc, char *argv[])
         if (current_results == NULL)
         {
             printf("Error: inverted index search failed.\n");
+
             free_token_list(query_tokens);
             free_entire_index(index);
             free_document_list(docs);
+
             return 1;
         }
 
@@ -211,12 +278,15 @@ int main(int argc, char *argv[])
     end = clock();
     index_total = elapsed_seconds(start, end);
 
+    /* Calculate average search times. */
     linear_average = linear_total / repetitions;
     index_average = index_total / repetitions;
 
+    /* Display dataset information and benchmark results. */
     printf("\n========== Search Benchmark ==========\n");
     printf("Collection: %s\n", collection_path);
     printf("Documents: %d\n", docs->count);
+    printf("Total raw words: %llu\n", total_raw_words);
     printf("Unique indexed terms: %d\n", index->unique_terms_count);
     printf("Query: %s\n", query_text);
     printf("Repetitions: %d\n", repetitions);
@@ -226,7 +296,11 @@ int main(int argc, char *argv[])
 
     printf("\n---------- Performance ----------\n");
 
-    printf("Linear Scan:\n");
+    printf("Index Construction:\n");
+    printf("  Load + tokenize + build: %.6f seconds\n",
+           construction_time);
+
+    printf("\nLinear Scan:\n");
     printf("  Total time:   %.6f seconds\n", linear_total);
     printf("  Average time: %.9f seconds/query\n", linear_average);
 
@@ -244,9 +318,9 @@ int main(int argc, char *argv[])
         printf("\nSpeedup: too small to measure reliably.\n");
     }
 
-    printf("\nNote: Index construction time is excluded.\n");
     printf("======================================\n");
 
+    /* Release all allocated memory. */
     free_token_list(query_tokens);
     free_entire_index(index);
     free_document_list(docs);
