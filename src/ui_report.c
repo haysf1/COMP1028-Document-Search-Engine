@@ -1,9 +1,5 @@
-
 #include "ui_report.h"
-#include "loader.h"
 #include "tokenizer.h"
-#include "inverted_index.h"
-#include "query_ranker.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,12 +35,18 @@ static const char *document_name(const DocumentList *docs, int doc_id)
 {
     int i;
 
+    if (docs == NULL)
+    {
+        return "Unknown document";
+    }
+
     for (i = 0; i < docs->count; i++)
     {
-        if (docs->items[i].doc_id == doc_id)
+        if (docs->docs[i].doc_id == doc_id)
         {
-            const char *name = docs->items[i].filename;
-            return name != NULL ? name : "Unknown document";
+            return docs->docs[i].filename != NULL
+                   ? docs->docs[i].filename
+                   : "Unknown document";
         }
     }
 
@@ -57,13 +59,13 @@ static void display_results(const DocumentList *docs,
     int i;
     int limit;
 
-    if (rs->count == 0)
+    if (rs == NULL || rs->count == 0)
     {
         printf("No matching documents.\n");
         return;
     }
 
-    limit = top_n <= 0 || top_n > rs->count
+    limit = (top_n <= 0 || top_n > rs->count)
             ? rs->count : top_n;
 
     printf("Rank\tDocument ID\tScore\tFilename\n");
@@ -93,29 +95,61 @@ static void display_menu(void)
     printf("Enter your choice: ");
 }
 
-void run_menu(InvertedIndex *index, DocumentList *docs)
+/*
+ * Build a new inverted index from all loaded documents.
+ * The caller is responsible for freeing the returned index.
+ */
+static InvertedIndex *build_document_index(const DocumentList *docs)
+{
+    InvertedIndex *new_index;
+    TokenList tokens;
+    int i;
+
+    if (docs == NULL)
+    {
+        return NULL;
+    }
+
+    new_index = create_empty_index();
+
+    if (new_index == NULL)
+    {
+        return NULL;
+    }
+
+    for (i = 0; i < docs->count; i++)
+    {
+        tokens = tokenize_text(docs->docs[i].text);
+
+        insert_document(new_index, docs->docs[i].doc_id, &tokens);
+
+        free_token_list(tokens);
+    }
+
+    return new_index;
+}
+
+/*
+ * Start the interactive menu.
+ * This function owns and releases all loaded documents,
+ * the inverted index and the last search result.
+ */
+void run_menu(void)
 {
     char input[1024];
     char path[512];
     char query[1024];
 
+    DocumentList *docs = NULL;
+    InvertedIndex *index = NULL;
+    ResultSet *last_results = NULL;
+
     int running = 1;
-    int documents_loaded = 0;
-    int index_built = 0;
     int top_n = 5;
     int input_status;
 
     long requested;
     char *end;
-
-    ResultSet *last_results = NULL;
-    TokenList query_tokens;
-
-    if (index == NULL || docs == NULL)
-    {
-        printf("Error: Invalid system data.\n");
-        return;
-    }
 
     while (running)
     {
@@ -142,6 +176,8 @@ void run_menu(InvertedIndex *index, DocumentList *docs)
         switch (input[0])
         {
             case '1':
+            {
+                DocumentList *new_docs;
 
                 printf("Enter document collection path: ");
 
@@ -153,7 +189,6 @@ void run_menu(InvertedIndex *index, DocumentList *docs)
                     {
                         running = 0;
                     }
-
                     break;
                 }
 
@@ -163,66 +198,75 @@ void run_menu(InvertedIndex *index, DocumentList *docs)
                     break;
                 }
 
+                new_docs = load_documents(path);
+
+                if (new_docs == NULL)
+                {
+                    printf("Failed to load documents.\n");
+                    break;
+                }
+
+                /* Replace the previous collection only after successful loading. */
                 free_result_set(last_results);
                 last_results = NULL;
 
-                documents_loaded = 0;
-                index_built = 0;
+                free_entire_index(index);
+                index = NULL;
 
-                if (load_collection(docs, path) == 0)
-                {
-                    documents_loaded = 1;
-                    printf("Documents loaded successfully.\n");
-                }
-                else
-                {
-                    printf("Failed to load documents.\n");
-                }
+                free_document_list(docs);
+                docs = new_docs;
+
+                printf("Documents loaded successfully.\n");
+                printf("Total documents: %d\n", docs->count);
 
                 break;
+            }
 
             case '2':
+            {
+                InvertedIndex *new_index;
 
-                if (!documents_loaded)
+                if (docs == NULL)
                 {
                     printf("Please load documents first.\n");
                     break;
                 }
 
+                new_index = build_document_index(docs);
+
+                if (new_index == NULL)
+                {
+                    printf("Failed to create index.\n");
+                    break;
+                }
+
+                /* Replace the previous index after creating the new one. */
+                free_entire_index(index);
+                index = new_index;
+
                 free_result_set(last_results);
                 last_results = NULL;
 
-                index_built = 0;
-
-                if (build_index(index, docs) == 0)
-                {
-                    index_built = 1;
-                    printf("Index built successfully.\n");
-                }
-                else
-                {
-                    printf("Failed to build index.\n");
-                }
+                printf("Index built successfully.\n");
 
                 break;
+            }
 
             case '3':
-
-                if (!documents_loaded)
+            {
+                if (docs == NULL)
                 {
                     printf("No documents loaded.\n");
                     break;
                 }
 
                 printf("\n-- Collection Statistics --\n");
+                printf("Total documents: %d\n", docs->count);
 
-                printf("Total documents: %d\n",
-                       docs->count);
-
-                if (index_built)
+                if (index != NULL)
                 {
                     printf("Unique indexed terms: %d\n",
-                           index->term_count);
+                           index->unique_terms_count);
                 }
                 else
                 {
@@ -230,10 +274,13 @@ void run_menu(InvertedIndex *index, DocumentList *docs)
                 }
 
                 break;
+            }
 
             case '4':
+            {
+                TokenList query_tokens;
 
-                if (!index_built)
+                if (index == NULL)
                 {
                     printf("Please build the index first.\n");
                     break;
@@ -249,18 +296,17 @@ void run_menu(InvertedIndex *index, DocumentList *docs)
                     {
                         running = 0;
                     }
-
                     break;
                 }
-
-                free_result_set(last_results);
-                last_results = NULL;
 
                 if (query[0] == '\0')
                 {
                     printf("Search query cannot be empty.\n");
                     break;
                 }
+
+                free_result_set(last_results);
+                last_results = NULL;
 
                 query_tokens = tokenize_text(query);
 
@@ -278,46 +324,46 @@ void run_menu(InvertedIndex *index, DocumentList *docs)
                 if (last_results == NULL)
                 {
                     printf("Search failed.\n");
+                    break;
                 }
-                else
+
+                printf("Enter top N (0 for all, Enter for 5): ");
+
+                input_status = read_input(input, sizeof(input));
+
+                if (input_status == 0)
                 {
-                    printf("Enter top N (0 for all, Enter for 5): ");
-
-                    input_status = read_input(input, sizeof(input));
-
-                    if (input_status == 0)
-                    {
-                        running = 0;
-                        break;
-                    }
-
-                    top_n = 5;
-
-                    if (input_status > 0 && input[0] != '\0')
-                    {
-                        errno = 0;
-
-                        requested = strtol(input, &end, 10);
-
-                        if (errno == 0 && *end == '\0' &&
-                            requested >= 0 && requested <= INT_MAX)
-                        {
-                            top_n = (int)requested;
-                        }
-                        else
-                        {
-                            printf("Invalid top N. Using 5.\n");
-                        }
-                    }
-
-                    display_results(docs, last_results, top_n);
+                    running = 0;
+                    break;
                 }
+
+                top_n = 5;
+
+                if (input_status > 0 && input[0] != '\0')
+                {
+                    errno = 0;
+                    requested = strtol(input, &end, 10);
+
+                    if (errno == 0 && end != input &&
+                        *end == '\0' &&
+                        requested >= 0 && requested <= INT_MAX)
+                    {
+                        top_n = (int)requested;
+                    }
+                    else
+                    {
+                        printf("Invalid top N. Using 5.\n");
+                    }
+                }
+
+                display_results(docs, last_results, top_n);
 
                 break;
+            }
 
             case '5':
-
-                if (!documents_loaded || !index_built)
+            {
+                if (docs == NULL || index == NULL)
                 {
                     printf("Please load documents and build the index first.\n");
                     break;
@@ -333,13 +379,12 @@ void run_menu(InvertedIndex *index, DocumentList *docs)
                     {
                         running = 0;
                     }
-
                     break;
                 }
 
                 if (path[0] == '\0')
                 {
-                    strcpy(path, "report.txt");
+                    snprintf(path, sizeof(path), "%s", "report.txt");
                 }
 
                 if (save_report(docs, index, last_results, path) == 0)
@@ -352,23 +397,23 @@ void run_menu(InvertedIndex *index, DocumentList *docs)
                 }
 
                 break;
+            }
 
             case '6':
-
                 running = 0;
                 printf("Exiting the program.\n");
-
                 break;
 
             default:
-
                 printf("Invalid choice. Please enter 1 to 6.\n");
-
                 break;
         }
     }
 
+    /* Release all resources owned by the menu. */
     free_result_set(last_results);
+    free_entire_index(index);
+    free_document_list(docs);
 }
 
 int save_report(const DocumentList *docs,
@@ -398,12 +443,9 @@ int save_report(const DocumentList *docs,
     fprintf(file, "=====================\n");
 
     fprintf(file, "\nCollection Statistics\n");
-
-    fprintf(file, "Total documents: %d\n",
-            docs->count);
-
+    fprintf(file, "Total documents: %d\n", docs->count);
     fprintf(file, "Unique indexed terms: %d\n",
-            index->term_count);
+            index->unique_terms_count);
 
     fprintf(file, "\nSearch Results\n");
 
@@ -417,9 +459,7 @@ int save_report(const DocumentList *docs,
     }
     else
     {
-        fprintf(file, "Total results: %d\n",
-                last_results->count);
-
+        fprintf(file, "Total results: %d\n", last_results->count);
         fprintf(file, "Rank\tDocument ID\tScore\tFilename\n");
 
         for (i = 0; i < last_results->count; i++)
@@ -428,8 +468,7 @@ int save_report(const DocumentList *docs,
                     i + 1,
                     last_results->items[i].doc_id,
                     last_results->items[i].score,
-                    document_name(docs,
-                    last_results->items[i].doc_id));
+                    document_name(docs, last_results->items[i].doc_id));
         }
     }
 

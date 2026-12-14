@@ -45,13 +45,13 @@ int main(int argc, char *argv[])
 
     if (argc > 1 && strcmp(argv[1], "--menu") == 0)
     {
-        run_menu(&index, &docs);
+        run_menu();
         return 0;
     }
 
-    docs.items = documents;
+    docs.docs = documents;
     docs.count = 3;
-    index.term_count = 5;
+    index.unique_terms_count = 5;
 
     check("Save report without search results",
           save_report(&docs, &index, NULL, path) == 0);

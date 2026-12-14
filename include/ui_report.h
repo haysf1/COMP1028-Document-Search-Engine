@@ -12,7 +12,7 @@
  */
 
 /* Start the interactive menu loop. */
-void run_menu(InvertedIndex *index, DocumentList *docs);
+void run_menu(void);
 
 /*
  * Write document stats, index stats and the last result set to a file.

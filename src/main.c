@@ -2,9 +2,6 @@
 
 int main(void)
 {
-    InvertedIndex* idx = NULL;
-    DocumentList* doc_list = NULL;
-
-    run_menu(idx, doc_list);
+    run_menu();
     return 0;
 }
