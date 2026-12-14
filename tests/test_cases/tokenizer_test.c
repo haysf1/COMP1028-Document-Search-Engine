@@ -242,7 +242,7 @@ int main(void)
         "The, computer! is; useful.",
         2
     );
-    
+
     total++;
     passed += run_statistics_test();
     printf("\n================================\n");
