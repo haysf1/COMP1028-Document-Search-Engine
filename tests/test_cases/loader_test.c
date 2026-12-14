@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../include/loader.h"
+#include "loader.h"
 
 int main(void)
 {

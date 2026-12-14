@@ -1,4 +1,3 @@
-
 #include "query_ranker.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -141,7 +140,7 @@ ResultSet *run_query(const InvertedIndex *index,
                 break;
             }
 
-            term = term->next;
+            term = term->next_term;
         }
 
         if (term == NULL)
