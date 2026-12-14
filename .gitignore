@@ -53,3 +53,18 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# ===== Project custom rules for our search engine =====
+# Our compiled binary
+search_engine
+
+# Auto-generated report output files
+report.txt
+reports/*.txt
+
+# Mac junk files
+.DS_Store
+
+# Windows junk files
+Thumbs.db
+Desktop.ini
