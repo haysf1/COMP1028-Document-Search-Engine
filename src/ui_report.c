@@ -7,6 +7,10 @@
 #include <limits.h>
 #include <errno.h>
 
+/*
+ * Read one line of user input.
+ * Returns 1 on success, 0 on EOF, and -1 on invalid long input.
+ */
 static int read_input(char *buffer, int size)
 {
     int ch;
@@ -31,6 +35,9 @@ static int read_input(char *buffer, int size)
     return 1;
 }
 
+/*
+ * Find a document filename using its document ID.
+ */
 static const char *document_name(const DocumentList *docs, int doc_id)
 {
     int i;
@@ -53,8 +60,62 @@ static const char *document_name(const DocumentList *docs, int doc_id)
     return "Unknown document";
 }
 
-static void display_results(const DocumentList *docs,
-                            const ResultSet *rs, int top_n)
+/*
+ * Check whether every posting in an index refers to
+ * a document in the currently loaded collection.
+ */
+static int index_matches_documents(
+    const InvertedIndex *index,
+    const DocumentList *docs
+)
+{
+    TermNode *term;
+    Posting *posting;
+    int i;
+    int found;
+
+    if (index == NULL || docs == NULL)
+    {
+        return 0;
+    }
+
+    for (term = index->head;
+         term != NULL;
+         term = term->next_term)
+    {
+        for (posting = term->postings;
+             posting != NULL;
+             posting = posting->next)
+        {
+            found = 0;
+
+            for (i = 0; i < docs->count; i++)
+            {
+                if (docs->docs[i].doc_id == posting->doc_id)
+                {
+                    found = 1;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                return 0;
+            }
+        }
+    }
+
+    return 1;
+}
+
+/*
+ * Display ranked search results.
+ */
+static void display_results(
+    const DocumentList *docs,
+    const ResultSet *rs,
+    int top_n
+)
 {
     int i;
     int limit;
@@ -80,6 +141,9 @@ static void display_results(const DocumentList *docs,
     }
 }
 
+/*
+ * Display the main menu.
+ */
 static void display_menu(void)
 {
     printf("\n========================\n");
@@ -91,6 +155,8 @@ static void display_menu(void)
     printf("4. Search Documents\n");
     printf("5. Save Report\n");
     printf("6. Exit\n");
+    printf("7. Save Index to File\n");
+    printf("8. Load Index from File\n");
     printf("========================\n");
     printf("Enter your choice: ");
 }
@@ -169,7 +235,7 @@ void run_menu(void)
 
         if (strlen(input) != 1)
         {
-            printf("Invalid choice. Please enter 1 to 6.\n");
+            printf("Invalid choice. Please enter 1 to 8.\n");
             continue;
         }
 
@@ -254,6 +320,8 @@ void run_menu(void)
 
             case '3':
             {
+                CollectionStats stats;
+
                 if (docs == NULL)
                 {
                     printf("No documents loaded.\n");
@@ -265,6 +333,10 @@ void run_menu(void)
 
                 if (index != NULL)
                 {
+                    get_index_statistics(index, &stats);
+
+                    printf("Total indexed terms: %ld\n",
+                           stats.total_terms);
                     printf("Unique indexed terms: %d\n",
                            index->unique_terms_count);
                 }
@@ -282,7 +354,7 @@ void run_menu(void)
 
                 if (index == NULL)
                 {
-                    printf("Please build the index first.\n");
+                    printf("Please build or load the index first.\n");
                     break;
                 }
 
@@ -365,7 +437,7 @@ void run_menu(void)
             {
                 if (docs == NULL || index == NULL)
                 {
-                    printf("Please load documents and build the index first.\n");
+                    printf("Please load documents and build or load the index first.\n");
                     break;
                 }
 
@@ -404,8 +476,106 @@ void run_menu(void)
                 printf("Exiting the program.\n");
                 break;
 
+            case '7':
+            {
+                if (index == NULL)
+                {
+                    printf("Please build or load the index first.\n");
+                    break;
+                }
+
+                printf("Enter index file name: ");
+
+                input_status = read_input(path, sizeof(path));
+
+                if (input_status <= 0)
+                {
+                    if (input_status == 0)
+                    {
+                        running = 0;
+                    }
+                    break;
+                }
+
+                if (path[0] == '\0')
+                {
+                    snprintf(path, sizeof(path), "%s", "index.txt");
+                }
+
+                if (save_index_to_file(index, path) == 0)
+                {
+                    printf("Index saved successfully.\n");
+                }
+                else
+                {
+                    printf("Failed to save index.\n");
+                }
+
+                break;
+            }
+
+            case '8':
+            {
+                InvertedIndex *new_index;
+                CollectionStats stats;
+
+                if (docs == NULL)
+                {
+                    printf("Please load documents before loading an index.\n");
+                    break;
+                }
+
+                printf("Enter index file name: ");
+
+                input_status = read_input(path, sizeof(path));
+
+                if (input_status <= 0)
+                {
+                    if (input_status == 0)
+                    {
+                        running = 0;
+                    }
+                    break;
+                }
+
+                if (path[0] == '\0')
+                {
+                    snprintf(path, sizeof(path), "%s", "index.txt");
+                }
+
+                new_index = load_index_from_file(path);
+
+                if (new_index == NULL)
+                {
+                    printf("Failed to load index. The file may be invalid or corrupted.\n");
+                    break;
+                }
+
+                if (!index_matches_documents(new_index, docs))
+                {
+                    printf("Failed to load index. Document IDs do not match the loaded collection.\n");
+                    free_entire_index(new_index);
+                    break;
+                }
+
+                /* Replace the current index only after all validation succeeds. */
+                free_entire_index(index);
+                index = new_index;
+
+                free_result_set(last_results);
+                last_results = NULL;
+
+                get_index_statistics(index, &stats);
+
+                printf("Index loaded successfully.\n");
+                printf("Total indexed terms: %ld\n", stats.total_terms);
+                printf("Unique indexed terms: %d\n", stats.unique_terms);
+
+                break;
+            }
+
             default:
-                printf("Invalid choice. Please enter 1 to 6.\n");
+                printf("Invalid choice. Please enter 1 to 8.\n");
                 break;
         }
     }
@@ -416,20 +586,29 @@ void run_menu(void)
     free_document_list(docs);
 }
 
-int save_report(const DocumentList *docs,
-                const InvertedIndex *index,
-                const ResultSet *last_results,
-                const char *path)
+/*
+ * Save collection statistics, scoring information
+ * and the latest search results to a report.
+ */
+int save_report(
+    const DocumentList *docs,
+    const InvertedIndex *index,
+    const ResultSet *last_results,
+    const char *path
+)
 {
     FILE *file;
     int i;
     int status = 0;
+    CollectionStats stats;
 
     if (docs == NULL || index == NULL ||
         path == NULL || path[0] == '\0')
     {
         return -1;
     }
+
+    get_index_statistics(index, &stats);
 
     file = fopen(path, "w");
 
@@ -444,8 +623,22 @@ int save_report(const DocumentList *docs,
 
     fprintf(file, "\nCollection Statistics\n");
     fprintf(file, "Total documents: %d\n", docs->count);
+    fprintf(file, "Total indexed terms: %ld\n",
+            stats.total_terms);
     fprintf(file, "Unique indexed terms: %d\n",
             index->unique_terms_count);
+
+    fprintf(file, "\nScoring Formula\n");
+    fprintf(file,
+            "Score(d,q) = Sum of TF(t,d) for each distinct query term t.\n");
+    fprintf(file,
+            "TF(t,d) represents the frequency of term t in document d.\n");
+    fprintf(file,
+            "Duplicate query terms are counted only once.\n");
+    fprintf(file,
+            "Results are sorted by descending score.\n");
+    fprintf(file,
+            "Ties are resolved by ascending document ID.\n");
 
     fprintf(file, "\nSearch Results\n");
 

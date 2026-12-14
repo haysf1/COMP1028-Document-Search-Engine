@@ -27,17 +27,33 @@ void insert_document(InvertedIndex *index, int doc_id, const TokenList *tokens);
 
 /*
  * Return the posting list for one term, or NULL if not found.
- * The pointer is internal and read‑only: do NOT free it.
+ * The pointer is internal and read-only: do NOT free it.
  */
 Posting *lookup_term(const InvertedIndex *index, const char *term);
 
-/* Fill statistics struct from index data */
-void get_index_statistics(const InvertedIndex *index, CollectionStats* out_stats);
+/* Fill statistics struct from index data. */
+void get_index_statistics(const InvertedIndex *index, CollectionStats *out_stats);
 
 /* Free every term, string, posting and the index itself. */
 void free_entire_index(InvertedIndex *index);
 
 /* Print the whole index for debugging and demo output. */
 void print_index(const InvertedIndex *index);
+
+/*
+ * Save an inverted index to a text file.
+ * Returns 0 on success, or -1 on failure.
+ */
+int save_index_to_file(
+    const InvertedIndex *index,
+    const char *path
+);
+
+/*
+ * Load an inverted index from a text file.
+ * Returns a newly allocated index, or NULL on failure.
+ * The caller is responsible for freeing the returned index.
+ */
+InvertedIndex *load_index_from_file(const char *path);
 
 #endif
