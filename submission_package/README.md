@@ -390,7 +390,7 @@ The eight test programs were also compiled using Apple Clang with AddressSanitiz
 
 The tests completed without reported AddressSanitizer memory-access errors.
 
-**Platform limitation:** LeakSanitizer's `detect_leaks` option was not supported by the tested macOS environment. Therefore, this test run should not be interpreted as a complete memory-leak verification.
+**Platform limitation:** LeakSanitizer's `detect_leaks` option was not supported by the tested macOS environment.
 
 ## 7. Memory Management
 
@@ -475,9 +475,9 @@ https://github.com/haysf1/COMP1028-Document-Search-Engine.git
 
 ## 12. Final Demonstration Video
 
-**Group demonstration video:** [Insert the final video URL here]
+**Group demonstration video:** [https://numcmy-my.sharepoint.com/:v:/r/personal/haysf1_nottingham_edu_my/_layouts/15/stream.aspx?id=%2Fpersonal%2Fhaysf1%5Fnottingham%5Fedu%5Fmy%2FDocuments%2FCOMP1028%20Individual%20Contribution%20Video%20Recording%2Emov&share=cQrQ1qu9pigQRKqfZCm3b5bbEgUB7j6KPaivONFuAiQluPMCUw]
 
-The demonstration should cover:
+The demonstration covers:
 - Project compilation and execution.
 - Document collection loading.
 - Inverted index construction.
@@ -487,3 +487,20 @@ The demonstration should cover:
 - Persistent index saving and loading.
 - Linear scan versus inverted index benchmark.
 - Handling queries with no matching documents.
+
+## 13. Supplementary Software Deliverables
+
+A supplementary software delivery package for the COMP1028 Group 5 Document Search Engine project is available in GitHub Releases.
+
+Release: v1.0.1
+
+The original source code and related project files were completed before the Moodle submission deadline, and the application was successfully compiled and run on macOS.
+
+This supplementary package provides a Windows executable (search_engine.exe) to support running the application on Windows. It also includes the existing C source code, header files, Makefile, build instructions, unit tests and test fixtures for convenient access and review.
+
+Download and Run
+
+1. Open the latest GitHub Release.
+2. Download the ZIP archive[https://github.com/haysf1/COMP1028-Document-Search-Engine/releases/download/v1.0.1/COMP1028_Group5_Software_Deliverables.zip]
+3. Extract the archive.
+4. Run search_engine.exe on Windows.
