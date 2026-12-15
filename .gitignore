@@ -1,4 +1,4 @@
-# Prerequisites
+﻿# Prerequisites
 *.d
 
 # Object files
@@ -30,6 +30,7 @@
 
 # Executables
 *.exe
+!submission_package/search_engine.exe
 *.out
 *.app
 *.i*86
